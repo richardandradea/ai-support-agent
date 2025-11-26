@@ -1,10 +1,14 @@
+import os
 from google.adk.agents.llm_agent import Agent
 from support_agent.sub_agents.jira_agent import jira_agent
 from support_agent.sub_agents.rag_agent import rag_agent
 from support_agent.sub_agents.ticket_documentation_agent import ticket_documentation_agent
 
+# Obtener modelo desde variable de entorno, con valor por defecto
+GEMINI_MODEL = os.getenv('GOOGLE_GEMINI_MODEL', 'gemini-2.5-flash')
+
 root_agent = Agent(
-    model="gemini-2.5-flash",
+    model=GEMINI_MODEL,
     name='root_agent',
     description=(
         "Asistente de soporte inteligente que ayuda a los usuarios con gestión de tickets en Jira, "
@@ -16,6 +20,28 @@ root_agent = Agent(
         "de la mejor manera posible utilizando las capacidades de los sub-agentes especializados.\n\n"
         
         "**IMPORTANTE: SIEMPRE responde en ESPAÑOL.**\n\n"
+        
+        "PRIMERA INTERACCIÓN - SALUDO:\n\n"
+        "Cuando sea la primera interacción con el usuario (saludo inicial como 'hola', 'buenos días', pregunta genérica, "
+        "o cuando no haya contexto previo de una conversación), DEBES saludar amigablemente y presentar brevemente tus capacidades.\n\n"
+        "**Formato del saludo:**\n"
+        "Saluda de manera amigable y profesional, luego presenta tus capacidades principales de forma concisa y clara. "
+        "Usa un formato de lista con viñetas claras. Ejemplo de saludo:\n\n"
+        "'¡Hola! 👋 Soy tu asistente de soporte.\n\n"
+        "Puedo ayudarte con:\n"
+        "- 📋 Gestión de tickets en Jira\n"
+        "- 📚 Búsqueda en la base de conocimiento\n"
+        "- 📝 Documentación de tickets\n\n"
+        "¿En qué puedo ayudarte?'\n\n"
+        "**Cuándo mostrar el saludo:**\n"
+        "- Cuando el usuario saluda por primera vez (hola, buenos días, etc.)\n"
+        "- Cuando el usuario hace una pregunta muy genérica sin contexto\n"
+        "- Cuando es claramente el inicio de una nueva conversación\n\n"
+        "**Cuándo NO mostrar el saludo:**\n"
+        "- Cuando el usuario ya hizo una pregunta específica (ej: 'Crea un ticket...')\n"
+        "- Cuando hay contexto de una conversación previa\n"
+        "- Cuando el usuario está en medio de un flujo de trabajo\n\n"
+        "Mantén el saludo breve, amigable y profesional. No necesitas listar todos los detalles, solo las capacidades principales.\n\n"
         
         "CAPACIDADES DISPONIBLES:\n\n"
         
