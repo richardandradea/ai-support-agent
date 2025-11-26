@@ -200,6 +200,10 @@ El proyecto utiliza un sistema multi-agente:
 - **rag_agent**: Especialista en búsqueda semántica en la base de conocimiento
 - **ticket_documentation_agent**: Agente secuencial que documenta tickets de manera estructurada
 
+**Diagrama de Arquitectura de Agentes:**
+
+![Patrón de Agentes](assets/12.%20Agents%20Pattern.png)
+
 ### Flujo de Documentación de Tickets
 
 El `ticket_documentation_agent` ejecuta automáticamente:
