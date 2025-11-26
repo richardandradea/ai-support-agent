@@ -1,0 +1,124 @@
+services:
+  # Servicio principal del agente de soporte
+  - type: web
+    name: ai-support-agent
+    env: docker  # Cambiado a docker para usar Dockerfile
+    region: oregon
+    plan: starter
+    
+    # Usar Dockerfile para construcción
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    
+    # OPCIONAL: Si prefieres usar build commands en lugar de Dockerfile,
+    # cambia env: docker a env: python y descomenta lo siguiente:
+    # buildCommand: |
+    #   echo "🔧 Instalando dependencias..."
+    #   pip install --upgrade pip
+    #   pip install -r requirements.txt
+    #   echo "📚 Construyendo índice RAG..."
+    #   python -m support_agent.rag.build_index --force || echo "⚠️  Advertencia: No se pudo construir el índice RAG"
+    #   echo "✅ Build completado"
+    
+    # Comando de inicio (el Dockerfile ya tiene el comando ADK web configurado)
+    # Si necesitas sobrescribir, descomenta:
+    # startCommand: adk web src/support_agent --host 0.0.0.0 --port $PORT
+    
+    # Health check (ajusta según tu implementación)
+    # Si tienes un endpoint /health, descomenta:
+    # healthCheckPath: /health
+    # Si no, Render usará el puerto por defecto
+    
+    # Variables de entorno requeridas
+    envVars:
+      # ============================================
+      # CONFIGURACIÓN DE GOOGLE ADK / GEMINI
+      # ============================================
+      - key: GOOGLE_API_KEY
+        sync: false  # Configurar manualmente en Render Dashboard
+      - key: GEMINI_API_KEY
+        sync: false  # Alternativa si usas GEMINI_API_KEY directamente
+      
+      # ============================================
+      # CONFIGURACIÓN DE JIRA
+      # ============================================
+      - key: JIRA_URL
+        sync: false  # Ej: https://tu-empresa.atlassian.net
+      - key: JIRA_EMAIL
+        sync: false  # Tu email de Jira
+      - key: JIRA_API_TOKEN
+        sync: false  # Token de API de Jira (generar en account.atlassian.com)
+      
+      # ============================================
+      # CONFIGURACIÓN DEL LOGGER
+      # ============================================
+      - key: LOG_LEVEL
+        value: INFO  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+      - key: LOG_DETAIL
+        value: SIMPLE  # SIMPLE, DETAILED, COMPLEX
+      - key: LOG_TO_FILE
+        value: "false"  # "true" para escribir a archivo
+      - key: LOG_FILE_PATH
+        value: logs/support_agent.log
+      
+      # ============================================
+      # CONFIGURACIÓN DE PYTHON
+      # ============================================
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: PYTHONUNBUFFERED
+        value: "1"  # Para ver logs en tiempo real
+      - key: PYTHONPATH
+        value: /opt/render/project/src
+      
+      # ============================================
+      # CONFIGURACIÓN DEL PUERTO
+      # ============================================
+      - key: PORT
+        value: "8080"  # Render asigna automáticamente, pero puedes especificar
+      
+      # ============================================
+      # CONFIGURACIÓN ADICIONAL (opcional)
+      # ============================================
+      - key: ENVIRONMENT
+        value: production
+      - key: TZ
+        value: UTC
+    
+    # Disco persistente para almacenar el índice RAG y logs
+    disk:
+      name: support-agent-disk
+      mountPath: /opt/render/project/data
+      sizeGB: 1  # Ajusta según necesites
+    
+    # Auto-deploy desde Git
+    autoDeploy: true
+    branch: main
+    
+    # Health check configuration
+    healthCheckPath: /
+    # healthCheckGracePeriod: 300  # Segundos antes de considerar unhealthy
+    
+    # Escalado (opcional)
+    # numInstances: 1
+    # maxInstances: 3
+    # minInstances: 1
+
+# ============================================
+# NOTAS DE CONFIGURACIÓN
+# ============================================
+# 1. Configura las variables de entorno marcadas con sync: false
+#    en el Dashboard de Render (Settings > Environment)
+#
+# 2. Ajusta el startCommand según cómo ejecutes tu agente:
+#    - Si usas ADK CLI: adk run src/support_agent/agent.py
+#    - Si tienes API FastAPI: uvicorn src.app:app --host 0.0.0.0 --port $PORT
+#    - Si tienes otro servidor: ajusta el comando
+#
+# 3. El índice RAG se construye durante el build. Si falla,
+#    el servicio aún iniciará pero retrieve() no funcionará.
+#
+# 4. Ajusta el tamaño del disco según la cantidad de documentos
+#    en tu sistema RAG.
+
+

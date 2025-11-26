@@ -1,0 +1,8 @@
+google-adk
+jira
+faiss-cpu
+numpy
+google-genai
+pypdf
+docx
+beautifulsoup4
