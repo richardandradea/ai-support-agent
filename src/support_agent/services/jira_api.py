@@ -1,32 +1,20 @@
 import os
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
 from jira import JIRA
 from support_agent.core.logger import get_logger
 
 logger = get_logger()
 
-def create_jira_ticket(
-    summary: str,
-    description: str,
-    issue_type: str = "Error",
-    project_key: str = "AISP"
-) -> Dict[str, Any]:
+def _get_jira_credentials() -> Tuple[str, str, str]:
     """
-    Crea un ticket en Jira.
-    
-    Args:
-        project_key: Clave del proyecto en Jira (ej: 'AISP')
-        summary: Resumen/título del ticket
-        description: Descripción detallada del ticket
-        issue_type: Tipo de issue (default: 'Task')
+    Obtiene y valida las credenciales de Jira desde variables de entorno.
     
     Returns:
-        Dict con información del ticket creado, incluyendo 'key' y 'id'
+        Tuple con (jira_url, jira_email, jira_api_token)
     
     Raises:
-        Exception: Si hay error al crear el ticket
+        ValueError: Si faltan credenciales
     """
-    # Obtener credenciales de variables de entorno
     jira_url = os.getenv('JIRA_URL')
     jira_email = os.getenv('JIRA_EMAIL')
     jira_api_token = os.getenv('JIRA_API_TOKEN')
@@ -41,18 +29,59 @@ def create_jira_ticket(
             "JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN"
         )
     
-    logger.log_function_call("create_jira_ticket", {
-        'project_key': project_key,
-        'issue_type': issue_type,
-        'summary': summary[:50] + "..." if len(summary) > 50 else summary
-    })
+    return jira_url, jira_email, jira_api_token
+
+
+def _get_jira_client() -> Tuple[JIRA, str]:
+    """
+    Crea y retorna un cliente de Jira conectado.
     
-    # Conectar a Jira
+    Returns:
+        Tuple con (cliente_jira, jira_url)
+    
+    Raises:
+        ValueError: Si faltan credenciales
+    """
+    jira_url, jira_email, jira_api_token = _get_jira_credentials()
+    
     logger.debug("Conectando a Jira", server=jira_url)
     jira = JIRA(
         server=jira_url,
         basic_auth=(jira_email, jira_api_token)
     )
+    
+    return jira, jira_url
+
+def create_jira_ticket(
+    summary: str,
+    description: str,
+    issue_type: str = "Error",
+    project_key: str = "AISP"
+) -> Dict[str, Any]:
+    """
+    Crea un ticket en Jira.
+    
+    Args:
+        project_key: Clave del proyecto en Jira (ej: 'AISP')
+        summary: Resumen/título del ticket
+        description: Descripción detallada del ticket
+        issue_type: Tipo de issue (default: 'Error')
+    
+    Returns:
+        Dict con información del ticket creado, incluyendo 'key' y 'url'
+    
+    Raises:
+        ValueError: Si faltan credenciales
+        Exception: Si hay error al crear el ticket
+    """
+    logger.log_function_call(create_jira_ticket, {
+        'project_key': project_key,
+        'issue_type': issue_type,
+        'summary': summary[:50] + "..." if len(summary) > 50 else summary
+    })
+    
+    # Obtener cliente de Jira
+    jira, jira_url = _get_jira_client()
     
     # Construir el diccionario de campos para el ticket
     issue_dict = {
@@ -102,26 +131,13 @@ def get_jira_ticket(ticket_key: str) -> Dict[str, Any]:
         - url: URL del ticket
     
     Raises:
+        ValueError: Si faltan credenciales
         Exception: Si hay error al buscar el ticket o si no existe
     """
-    # Obtener credenciales de variables de entorno
-    jira_url = os.getenv('JIRA_URL')
-    jira_email = os.getenv('JIRA_EMAIL')
-    jira_api_token = os.getenv('JIRA_API_TOKEN')
+    logger.log_function_call(get_jira_ticket, {'ticket_key': ticket_key})
     
-    if not all([jira_url, jira_email, jira_api_token]):
-        raise ValueError(
-            "Faltan credenciales de Jira. Configura las variables de entorno: "
-            "JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN"
-        )
-    
-    logger.log_function_call("get_jira_ticket", {'ticket_key': ticket_key})
-    
-    # Conectar a Jira
-    jira = JIRA(
-        server=jira_url,
-        basic_auth=(jira_email, jira_api_token)
-    )
+    # Obtener cliente de Jira
+    jira, jira_url = _get_jira_client()
     
     try:
         # Buscar el ticket
@@ -141,14 +157,15 @@ def get_jira_ticket(ticket_key: str) -> Dict[str, Any]:
             'priority': issue.fields.priority.name if issue.fields.priority else None,
             'issue_type': issue.fields.issuetype.name,
             'created': issue.fields.created,
-            'updated': issue.fields.updated
+            'updated': issue.fields.updated,
+            'url': f"{jira_url}/browse/{issue.key}"
         }
     except Exception as e:
         logger.error("Error al buscar ticket en Jira", error=e, ticket_key=ticket_key)
         raise Exception(f"Error al buscar ticket {ticket_key} en Jira: {str(e)}")
 
 
-def list_jira_tickets(jql: str, max_results: int = 5) -> List[Dict[str, Any]]:
+def list_jira_tickets(jql: str, max_results: int = 50) -> List[Dict[str, Any]]:
     """
     Lista tickets en Jira usando una consulta JQL (Jira Query Language).
     
@@ -170,6 +187,7 @@ def list_jira_tickets(jql: str, max_results: int = 5) -> List[Dict[str, Any]]:
         - url: URL del ticket
     
     Raises:
+        ValueError: Si faltan credenciales
         Exception: Si hay error al ejecutar la consulta JQL
     
     Ejemplos de JQL:
@@ -178,25 +196,11 @@ def list_jira_tickets(jql: str, max_results: int = 5) -> List[Dict[str, Any]]:
         - 'assignee = currentUser() AND status != Done'
         - 'created >= -7d ORDER BY created DESC'
     """
-    # Obtener credenciales de variables de entorno
-    jira_url = os.getenv('JIRA_URL')
-    jira_email = os.getenv('JIRA_EMAIL')
-    jira_api_token = os.getenv('JIRA_API_TOKEN')
-    
-    logger.log_function_call("list_jira_tickets", {'jql': jql, 'max_results': max_results})
+    logger.log_function_call(list_jira_tickets, {'jql': jql, 'max_results': max_results})
     logger.debug("Ejecutando consulta JQL", jql=jql, max_results=max_results)
     
-    if not all([jira_url, jira_email, jira_api_token]):
-        raise ValueError(
-            "Faltan credenciales de Jira. Configura las variables de entorno: "
-            "JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN"
-        )
-    
-    # Conectar a Jira
-    jira = JIRA(
-        server=jira_url,
-        basic_auth=(jira_email, jira_api_token)
-    )
+    # Obtener cliente de Jira
+    jira, jira_url = _get_jira_client()
     
     try:
         # Ejecutar consulta JQL
@@ -242,29 +246,16 @@ def add_jira_comment(ticket_key: str, comment: str) -> Dict[str, Any]:
         Dict con información del comentario agregado, incluyendo 'id' y 'url'
     
     Raises:
+        ValueError: Si faltan credenciales
         Exception: Si hay error al agregar el comentario
     """
-    # Obtener credenciales de variables de entorno
-    jira_url = os.getenv('JIRA_URL')
-    jira_email = os.getenv('JIRA_EMAIL')
-    jira_api_token = os.getenv('JIRA_API_TOKEN')
-    
-    if not all([jira_url, jira_email, jira_api_token]):
-        raise ValueError(
-            "Faltan credenciales de Jira. Configura las variables de entorno: "
-            "JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN"
-        )
-    
-    # Conectar a Jira
-    jira = JIRA(
-        server=jira_url,
-        basic_auth=(jira_email, jira_api_token)
-    )
-    
-    logger.log_function_call("add_jira_comment", {
+    logger.log_function_call(add_jira_comment, {
         'ticket_key': ticket_key,
         'comment_length': len(comment)
     })
+    
+    # Obtener cliente de Jira
+    jira, jira_url = _get_jira_client()
     
     try:
         # Agregar comentario usando el método correcto de la biblioteca jira
